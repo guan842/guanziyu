@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prompt Vault · 提示词仓库</title>
+  <meta name="description" content="一个本地运行的提示词管理工具：分类、搜索、变量填充、一键复制、导入导出。" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+  <div class="app">
+    <aside id="sidebar" class="sidebar">
+      <div class="brand">
+        <span class="brand-mark">PV</span>
+        <span class="brand-text">
+          <strong>Prompt Vault</strong>
+          <small>本地提示词仓库</small>
+        </span>
+      </div>
+
+      <button id="new-prompt" class="btn btn-primary btn-block" type="button">
+        <span aria-hidden="true">＋</span> 新建 Prompt
+      </button>
+
+      <div class="searchbox">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input id="search-input" type="search" placeholder="搜索标题、内容、标签" autocomplete="off" />
+        <kbd>/</kbd>
+      </div>
+
+      <nav class="side-nav" aria-label="筛选">
+        <p class="side-label">分类</p>
+        <div id="category-list" class="side-list"></div>
+
+        <p class="side-label">标签</p>
+        <div id="tag-list" class="tag-cloud"></div>
+      </nav>
+
+      <div class="side-footer">
+        <div class="side-stats">
+          <span><strong id="stat-total">0</strong> 条 Prompt</span>
+          <span><strong id="stat-uses">0</strong> 次使用</span>
+        </div>
+        <div class="side-actions">
+          <button id="export-btn" class="btn btn-tiny btn-ghost" type="button">导出 JSON</button>
+          <button id="import-btn" class="btn btn-tiny btn-ghost" type="button">导入</button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden />
+        </div>
+        <p class="side-note">数据保存在本地 SQLite，不会上传。</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="menu-btn" class="icon-btn menu-btn" type="button" aria-label="打开侧边栏">☰</button>
+        <div class="title-wrap">
+          <p class="eyebrow">PROMPT LIBRARY</p>
+          <h1 id="page-title">全部提示词</h1>
+        </div>
+        <div class="top-actions">
+          <span id="filter-summary" class="filter-summary"></span>
+          <button id="theme-btn" class="icon-btn" type="button" aria-label="切换主题">🌙</button>
+        </div>
+      </header>
+
+      <div id="active-filters" class="active-filters" hidden></div>
+
+      <div id="grid" class="grid" aria-live="polite"></div>
+
+      <div id="empty" class="empty" hidden>
+        <p class="empty-emoji">🫥</p>
+        <h2 id="empty-title">还没有 Prompt</h2>
+        <p id="empty-text">把常用的提示词收进来，下次直接复制。</p>
+        <button id="empty-action" class="btn btn-primary" type="button">新建第一条</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- ============ 编辑器 ============ -->
+  <div id="editor-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="editor"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+      <header class="modal-head">
+        <div>
+          <p class="eyebrow">EDITOR</p>
+          <h2 id="editor-title">新建 Prompt</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close="editor" aria-label="关闭">✕</button>
+      </header>
+
+      <form id="editor-form" class="editor-form">
+        <input id="editor-id" type="hidden" />
+        <label class="field">
+          <span>标题</span>
+          <input id="editor-name" type="text" maxlength="120" required placeholder="例如：代码审查助手" />
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>分类</span>
+            <input id="editor-category" type="text" list="category-options" maxlength="30" placeholder="通用" />
+            <datalist id="category-options"></datalist>
+          </label>
+          <label class="field">
+            <span>标签（逗号分隔）</span>
+            <input id="editor-tags" type="text" placeholder="编程, 代码审查" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>内容</span>
+          <textarea id="editor-content" rows="12" required placeholder="在这里写下 Prompt，可用 {{变量名}} 定义变量…"></textarea>
+        </label>
+
+        <p class="hint">支持 <code>{{变量名}}</code> 占位符，使用时会自动生成输入框。</p>
+        <p id="editor-error" class="form-error" hidden></p>
+
+        <div class="modal-actions">
+          <span class="hint">Ctrl / ⌘ + Enter 保存</span>
+          <div class="actions-right">
+            <button class="btn btn-ghost" type="button" data-close="editor">取消</button>
+            <button id="editor-save" class="btn btn-primary" type="submit">保存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ 使用 / 填充变量 ============ -->
+  <div id="use-modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close="use"></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="use-title">
+      <header class="modal-head">
+        <div>
+          <p class="eyebrow">USE PROMPT</p>
+          <h2 id="use-title">使用 Prompt</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close="use" aria-label="关闭">✕</button>
+      </header>
+
+      <div id="use-vars" class="var-form"></div>
+
+      <label class="field">
+        <span>最终内容</span>
+        <textarea id="use-preview" rows="11" readonly></textarea>
+      </label>
+
+      <div class="modal-actions">
+        <span id="use-hint" class="hint"></span>
+        <div class="actions-right">
+          <button class="btn btn-ghost" type="button" data-close="use">关闭</button>
+          <button id="copy-btn" class="btn btn-primary" type="button">复制到剪贴板</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
